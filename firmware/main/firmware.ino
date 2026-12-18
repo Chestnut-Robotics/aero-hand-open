@@ -33,6 +33,7 @@ static const uint8_t GET_POS   = 0x22;
 static const uint8_t GET_VEL   = 0x23;
 static const uint8_t GET_CURR  = 0x24;
 static const uint8_t GET_TEMP  = 0x25;
+static const uint8_t PING      = 0x26;
 static const uint8_t SET_SPE   = 0x31;
 static const uint8_t SET_TOR   = 0x32;
 
@@ -627,6 +628,14 @@ static bool handleHostFrame(uint8_t op) {
 
     case GET_CURR: {
       sendCurrents();
+      return true;
+    }
+
+    case PING: {
+      // Confirm the host protocol is running without touching the servo bus.
+      // A distinct reply also prevents a serial echo from being accepted as a PING ACK.
+      const uint8_t ack[] = {'A', 'E', 'R', 'O'};
+      sendAckFrame(PING, ack, sizeof(ack));
       return true;
     }
 

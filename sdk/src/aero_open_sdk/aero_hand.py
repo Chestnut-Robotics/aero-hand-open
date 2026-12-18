@@ -14,6 +14,7 @@
 # limitations under the License.
 
 import os
+import math
 import time
 import struct
 import threading
@@ -40,6 +41,7 @@ GET_POS = 0x22
 GET_VEL = 0x23
 GET_CURR = 0x24
 GET_TEMP = 0x25
+PING = 0x26
 
 ## Setting Modes
 SET_SPE = 0x31
@@ -235,6 +237,44 @@ class AeroHand:
             if frame[0] == (opcode & 0xFF) and frame[1] == 0x00:
                 return frame[2:]
         raise TimeoutError(f"ACK (opcode 0x{opcode:02X}) not received within {timeout_s}s")
+
+    def _probe_communication(self, opcode: int, timeout_s: float,
+                             expected_payload: bytes = b"") -> bool:
+        """Send a read-only request and wait for a complete matching frame."""
+        self.ser.reset_input_buffer()
+        self._send_data(opcode)
+        deadline = time.monotonic() + timeout_s
+        prefix = bytes((opcode, 0x00)) + expected_payload
+        received = bytearray()
+        while time.monotonic() < deadline:
+            received.extend(self.ser.read(16))
+            start = received.find(prefix)
+            if start != -1 and len(received) - start >= 16:
+                return True
+            # Keep partial frames across serial reads, but discard old boot output.
+            del received[:-15]
+        return False
+
+    def verify_communication(self, timeout_s: float = 0.5) -> str:
+        """Verify that the firmware responds, without commanding movement.
+
+        Returns "PING" for the dedicated ACK, or "GET_POS" if an older
+        firmware responds to a telemetry request. The timeout applies to each
+        request. This checks host communication, not motor connectivity.
+        Raises TimeoutError if neither request receives a valid response.
+        """
+        if not math.isfinite(timeout_s) or timeout_s <= 0:
+            raise ValueError("timeout_s must be positive and finite")
+        with self._serial_lock:
+            if self._probe_communication(PING, timeout_s, b"AERO" + bytes(10)):
+                return "PING"
+            if self._probe_communication(GET_POS, timeout_s):
+                return "GET_POS"
+        raise TimeoutError(
+            "Serial port opened, but no Aero Hand firmware response was received. "
+            "Check the port, baud rate and firmware; wait for any startup homing "
+            "to finish before reconnecting."
+        )
     
     def set_id(self, id: int, current_limit: int):
         """This fn is used by the GUI to set actuator IDs and current limits for the first time."""

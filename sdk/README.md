@@ -67,6 +67,21 @@ aero-open-gui
 
 This provides an interactive interface to configure your hand.
 
+When you select **Connect**, the GUI verifies that the firmware replies before
+starting position streaming or enabling the control buttons. It first sends
+a non-motion `PING` command, then falls back to the existing read-only
+`GET_POS` request for older firmware. The status shows which response
+established communication. If neither replies, the port is closed and you can
+retry. Check the selected port and baud rate, ensure firmware is installed,
+and allow any startup homing to finish before reconnecting.
+
+The SDK exposes the same optional check as `AeroHand.verify_communication()`,
+which returns `"PING"` or `"GET_POS"` and raises `TimeoutError` on silence.
+Opening an `AeroHand` instance directly remains unchanged. This check confirms
+the host protocol response, not the state or connectivity of individual motors.
+The legacy check validates frame length and header only, so it cannot identify
+a device or distinguish an all-zero reply from a serial echo.
+
 ---
 
 ## 🔌 Serial Port Setup
