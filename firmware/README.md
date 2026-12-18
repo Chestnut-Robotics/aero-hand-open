@@ -189,12 +189,20 @@ You can switch hands either by editing `HandConfig.h` **or** using build flags.
 | `0x23` | `GET_VEL`  | H↔D       | 14×`0x00`                                                                                 | **7×** `u16` raw velocities                                |
 | `0x24` | `GET_CURR` | H↔D       | 14×`0x00`                                                                                 | **7×** `u16` currents                                      |
 | `0x25` | `GET_TEMP` | H↔D       | 14×`0x00`                                                                                 | **7×** `u16` temperatures (°C or raw, per build)           |
+| `0x26` | `PING`     | H↔D       | 14×`0x00`                                                                                 | ASCII `AERO` followed by 10 zero bytes                    |
 | `0x31` | `SET_SPE`  | H→D       | `id(u16)`, `speed(u16)`, rest zeros                                                       | ACK: id, speed                                             |
 | `0x32` | `SET_TOR`  | H→D       | `id(u16)`, `torque(u16)`, rest zeros                                                      | ACK: id, torque                                            |
 
 Control Modes Note: 
 > **Recommendation:** We recommend using position control for typical grasping tasks. Advanced users may use torque control mode, but only when the hand is in a position to grab an object. At higher torque values, if any servo exceeds an internal temperature of 80°C, it may temporarily ignore commands as a safety measure until it cools down.
 > **Note:** Torque control is currently implemented in one direction only: from fully open to fully close.
+
+`PING` checks that the firmware's host command handler responds without
+requesting servo movement or changing settings. It uses the normal 16-byte
+frame (including the opcode and filler in the reply). A port may open before
+the firmware is ready; wait until startup homing completes before probing.
+Older firmware does not implement `PING`; the SDK can use a read-only
+`GET_POS` response as a compatibility check instead.
 
 **7.2 Channel Map (0..6)**
 

@@ -287,24 +287,29 @@ class App(tk.Tk):
         self.grp.configure(text="Sliders (send CTRL_POS payload)")
 
     # ------------- connect/disconnect -------------
-    def on_connect(self):
+    def on_connect(self, show_error=True):
         if self.hand is not None:
             return False  # Already connected
         port = self.port_var.get().strip()
         if not port:
-            messagebox.showerror("Error", "Select a serial port.")
+            if show_error:
+                messagebox.showerror("Error", "Select a serial port.")
             return False
         try:
             self.tx_rate_hz = float(self.rate_spin.get().strip())
             if self.tx_rate_hz <= 0:
                 raise ValueError
         except Exception:
-            messagebox.showerror("Error", "Rate must be a positive number.")
+            if show_error:
+                messagebox.showerror("Error", "Rate must be a positive number.")
             return False
 
         baud = int(self.baud_var.get())
         try:
             self.hand = AeroHand(port, baudrate=baud)
+            self.set_status("Serial port open; verifying firmware communication…")
+            self.log(f"[info] Opened {port} @ {baud}; checking firmware response")
+            method = self.hand.verify_communication()
 
             self.stop_event.clear()
             self.tx_thread = threading.Thread(target=self._tx_loop, daemon=True)
@@ -316,12 +321,16 @@ class App(tk.Tk):
                       self.btn_get_pos, self.btn_get_vel, self.btn_get_cur, self.btn_get_temp, self.btn_get_all, self.btn_calibrate_mid):
                 b.configure(state=tk.NORMAL)
 
-            self.set_status(f"Connected to {port} @ {baud}")
-            self.log(f"[info] Connected {port} @ {baud}")
+            self.set_status(f"Communication established with {port} @ {baud} ({method})")
+            self.log(f"[info] Communication established: {method} response received")
             return True  # Success!
         except Exception as e:
-            self.hand = None
-            messagebox.showerror("Open failed", str(e))
+            if self.hand is not None:
+                self._shutdown_serial()
+            self.set_status("Disconnected – firmware communication not established")
+            self.log(f"[err] Connection failed: {e}")
+            if show_error:
+                messagebox.showerror("Connection failed", str(e))
             return False  # Failure
 
     def on_disconnect(self):
@@ -675,7 +684,7 @@ class App(tk.Tk):
                 done = threading.Event()
                 def _do_connect():
                     try:
-                        ok = bool(self.on_connect()) 
+                        ok = bool(self.on_connect(show_error=False))
                         result['ok'] = ok
                     except Exception as e:
                         self.log(f"[flash] on_connect raised: {e}")
